@@ -1,0 +1,120 @@
+void actualizar_cuentas(const char *path_arch_ctas, const char *path_arch_movs, const char *path_arch_err)
+{
+    FILE *pf_ctas, *pf_movs, *pf_err;
+    t_cuenta cuenta;
+    t_movimiento mov;
+    int hay_cta, hay_mov,cmp;
+
+    pf_ctas = fopen(path_arch_ctas,"r+b");
+    if(!pf_ctas)
+    {
+        printf("No se pudo abrir %s\n",path_arch_ctas);
+        return;
+    }
+
+    pf_movs = fopen(path_arch_movs,"rt");
+    if(!pf_movs)
+    {
+        fclose(pf_ctas);
+        printf("No se pudo abrir %s\n",path_arch_movs);
+        return;
+    }
+
+    pf_err = fopen(path_arch_err,"wt");
+    if(!pf_err)
+    {
+        fclose(pf_ctas);
+        fclose(pf_movs);
+        printf("No se pudo abrir %s\n",path_arch_err);
+        return;
+    }
+
+    hay_cta = fread(&cuenta,sizeof(t_cuenta),1,pf_ctas);
+    hay_mov = texto_a_movimiento(pf_movs,&mov);
+
+    while(hay_cta && hay_mov)
+    {
+        if(!validar_nro_cuenta(mov.cod_cta))
+        {
+            fprintf(pf_err,"%s|%c|%.2f\n", mov.cod_cta, mov.tipo_mov, mov.importe);
+            hay_mov = texto_a_movimiento(pf_movs, &mov);
+        }
+        else
+        {
+            cmp = strcmp(cuenta.cod_cta,mov.cod_cta);
+            if(cmp==0)
+            {
+                if(mov.tipo_mov == 'D')
+                    cuenta.saldo -= mov.importe;
+                else
+                    cuenta.saldo += mov.importe;
+
+                fseek(pf_ctas, -(long)sizeof(t_cuenta),SEEK_CUR);
+                fwrite(&cuenta,sizeof(t_cuenta),1,pf_ctas);
+                fseek(pf_ctas,0L,SEEK_CUR);
+
+                hay_cta = fread(&cuenta,sizeof(t_cuenta),1,pf_ctas);
+                hay_mov = texto_a_movimiento(pf_movs,&mov);
+            }
+            else if(cmp<0)
+                hay_cta = fread(&cuenta,sizeof(t_cuenta),1,pf_ctas);
+            else
+                hay_mov = texto_a_movimiento(pf_movs,&mov);
+        }
+    }
+    while(hay_mov)
+    {
+        if(!validar_nro_cuenta(mov.cod_cta))
+            fprintf(pf_err, "%s|%c|%2.f\n", mov.cod_cta, mov.tipo_mov, mov.importe);
+        hay_mov = texto_a_movimiento(pf_movs, &mov);
+    }
+
+    fclose(pf_ctas);
+    fclose(pf_err);
+    fclose(pf_movs);
+
+}
+
+/******************************************************************************/
+/* Lee una línea del archivo de movimientos (formato "cod|tipo|importe\n") y  */
+/* la convierte en un struct t_movimiento.                                    */
+/* Devuelve 1 si la lectura fue exitosa, 0 si se alcanzó el EOF.              */
+/******************************************************************************/
+int texto_a_movimiento(FILE *arch_movs, t_movimiento *pmov)
+{
+    char linea[TAM_LINEA];
+
+    if(!fgets(linea,TAM_LINEA,arch_movs))
+        return 0;
+
+    return sscanf(linea, "%8[^|]|%c|%f", pmov->cod_cta, &pmov->tipo_mov, &pmov->importe)== 3;
+}
+
+/******************************************************************************/
+/* Valida el número de cuenta con formato "NNNNNN/D".                         */
+/* Devuelve 1 si el DV calculado coincide con el DV del string, 0 si no.      */
+/******************************************************************************/
+int validar_nro_cuenta(const char *nro_cta)
+{
+    int d[6],i,resta,suma;
+
+    for(i=0 ; i<6 ; i++)
+        d[i] = nro_cta[i] - '0';
+
+    resta = (d[0] * 100 + d[2] * 10 + d[4]) - (d[1] * 100 + d[3] * 10 + d[5]);
+    if (resta<0)
+        resta=-resta;
+
+    while(resta>9)
+    {
+        suma=0;
+        while(resta>0)
+        {
+            suma+= resta%10;
+            resta/=10;
+        }
+        resta=suma;
+    }
+
+    return resta == nro_cta[7] - '0';
+}
