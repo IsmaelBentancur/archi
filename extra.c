@@ -1,9 +1,9 @@
 /******************************************************************************
-  escenarios.c - Defensa del TP Cinefilia (06/11/2026)
+  extra.c - Defensa del TP Cinefilia (06/11/2026)
 
   COMO METERLO - RAPIDO (este archivo entero, probado con el TP)
-    1. Copiar escenarios.c a la carpeta del TP y en Code::Blocks:
-       Project > Add files... > escenarios.c.
+    1. Copiar extra.c a la carpeta del TP y en Code::Blocks:
+       Project > Add files... > extra.c.
     2. El prototipo de la funcion pedida (esta en PROTOTIPOS, mas abajo)
        al .h de su modulo (socio.h, titulo.h o alquiler.h), antes del #endif.
     3. main.c: #define MENU_X 'X' (letra libre: no 1-9, A, G, S),
@@ -33,6 +33,7 @@
   T3  baja de titulo                            titulo.c     titulo_pedir_y_leer
   T4  reponer stock                             titulo.c     titulo_pedir_y_leer
   T5  stock por genero y total                  titulo.c     -
+  T6  titulos con stock 0, por 2 campos          titulo.c     ordenar, compara_genero_titulo (cambiar el cmp si piden otro orden)
   M1  genero mas alquilado                      alquiler.c   -          (case: ...(matriz_consumo);)
   M2  plan que mas consume                      alquiler.c   -
   M3  porcentaje por genero                     alquiler.c   -
@@ -72,6 +73,8 @@ int  compara_apyn(const void *a, const void *b);
 int  compara_edad(const void *a, const void *b);
 int  compara_afiliacion(const void *a, const void *b);
 int  compara_titulo_nombre(const void *a, const void *b);
+int  compara_genero_titulo(const void *a, const void *b);
+int  compara_titulo_id(const void *a, const void *b);
 int  filtro_moroso(const t_socio *s, const void *dato);
 int  filtro_sin_cuota_al_dia(const t_socio *s, const void *dato);
 int  filtro_plan(const t_socio *s, const void *dato);
@@ -99,6 +102,7 @@ int  titulos_por_genero(const t_indice *indice, const char *path);              
 int  titulo_baja(t_indice *indice, const char *path);                                             /* T3 */
 int  titulo_reponer(const t_indice *indice, const char *path);                                    /* T4 */
 int  titulos_stock_por_genero(const t_indice *indice, const char *path);                          /* T5 */
+int  titulos_sin_stock(const t_indice *indice, const char *path);                                 /* T6 */
 
 /* Tablero y alquiler */
 void tablero_genero_mas_alquilado(t_matriz_consumo m);                                            /* M1 */
@@ -775,6 +779,84 @@ int titulos_stock_por_genero(const t_indice *indice, const char *path)
     for(i = 0; i < CANT_GENEROS; i++)
         printf("%-16s %d\n", GENEROS[i], stock[i]);
     printf("%-16s %d\n", "TOTAL", total);
+    return OK;
+}
+
+/* Ordenar por DOS campos: se compara el primero y, si empatan (da 0),
+   se desempata con el segundo. Por genero y, dentro del genero, por titulo. */
+int compara_genero_titulo(const void *a, const void *b)
+{
+    const t_titulo *t1 = (const t_titulo *)a;
+    const t_titulo *t2 = (const t_titulo *)b;
+    int comp = strcmp(t1->genero, t2->genero);
+
+    if(comp == 0)
+    {
+        comp = strcmp(t1->titulo, t2->titulo);
+    }
+    return comp;
+}
+
+/* Otra combinacion posible: por titulo y, si empatan, por ID. */
+int compara_titulo_id(const void *a, const void *b)
+{
+    const t_titulo *t1 = (const t_titulo *)a;
+    const t_titulo *t2 = (const t_titulo *)b;
+    int comp = strcmp(t1->titulo, t2->titulo);
+
+    if(comp == 0)
+    {
+        comp = t1->id - t2->id;
+    }
+    return comp;
+}
+
+/* T6 ★★★ (lo tomaron el cuatrimestre pasado) Titulos con stock 0, ordenados
+   por dos campos. Si piden otro orden, solo se cambia el cmp que va a ordenar.
+   Descendente en un campo: invertir t1 y t2 en ESE strcmp.
+   main: titulos_sin_stock(&ind_titulos, ARCH_TITULOS_BIN); */
+int titulos_sin_stock(const t_indice *indice, const char *path)
+{
+    const t_reg_indice *elem = (const t_reg_indice *)indice->vindice;
+    const t_reg_indice *fin = elem + indice->cantidad_elementos_actual;
+    t_titulo *vec, t;
+    FILE *pf;
+    int cant = 0, i;
+
+    if(indice_vacio_ALU(indice) == OK)
+    {
+        printf("No hay titulos activos.\n");
+        return OK;
+    }
+    pf = fopen(path, "rb");
+    if(!pf)
+    {
+        printf("No se pudo abrir %s.\n", path);
+        return ERROR;
+    }
+    vec = (t_titulo *)malloc(indice->cantidad_elementos_actual * sizeof(t_titulo));
+    if(!vec)
+    {
+        fclose(pf);
+        return ERROR;
+    }
+    for(; elem < fin; elem++)
+    {
+        if(titulo_leer(pf, elem->nro_reg, &t) == OK && t.stock == 0)
+        {
+            vec[cant] = t;
+            cant++;
+        }
+    }
+    fclose(pf);
+    ordenar(vec, cant, sizeof(t_titulo), compara_genero_titulo);
+    printf("\nTITULOS SIN STOCK\n");
+    for(i = 0; i < cant; i++)
+    {
+        titulo_mostrar(&vec[i]);
+    }
+    printf("\nTotal: %d\n", cant);
+    free(vec);
     return OK;
 }
 
