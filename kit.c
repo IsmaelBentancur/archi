@@ -139,7 +139,6 @@ void  escribir_socio(FILE *arch, const t_socio *soc);
 void  escribir_excedido(FILE *arch, const t_cliente *cli);
 void  reescribir_cliente(FILE *arch, const t_cliente *cli);
 int   actualizar_clientes(const char *path_cli, const char *path_mov, int (*trozar)(char *, t_movimiento *));
-void  aplicar_movimiento(t_cliente *cli, const t_movimiento *mov);
 int   leer_socio_a(FILE *arch, t_socio *soc);
 int   leer_socio_b(FILE *arch, t_socio *soc);
 void  aparear(FILE *arch_a, FILE *arch_b, FILE *arch_final, int solo_a, int solo_b, int en_los_dos);
@@ -445,7 +444,7 @@ void reescribir_cliente(FILE *arch, const t_cliente *cli)
             - hay_mov vale 0 cuando se terminaron los movimientos: ahi los dos
               while cortan solos. Eso hace que no se cuelgue y que no siga
               leyendo clientes de gusto (la catedra lo cobra en "eficiencia").
-  ADAPTAR   tipos, campos, la regla de actualizacion (aplicar_movimiento) y el
+  ADAPTAR   tipos, campos, la regla de actualizacion (el if del saldo) y el
             prototipo exacto del .h. Si los movimientos pueden traer codigos que
             no existen en el maestro, usa [P3].
 ==============================================================================*/
@@ -472,7 +471,10 @@ int actualizar_clientes(const char *path_cli, const char *path_mov, int (*trozar
         modificado = 0;
         while(hay_mov && strcmp(cli.cod_cliente, mov.cod_cliente) == 0)
         {
-            aplicar_movimiento(&cli, &mov);
+            if(mov.tipo == TIPO_FACTURA)                       /* la regla del negocio */
+                cli.saldo += mov.importe;
+            else
+                cli.saldo -= mov.importe;
             modificado = 1;
             hay_mov = leer_movimiento(pf_mov, &mov, trozar);   /* el siguiente */
         }
@@ -483,14 +485,6 @@ int actualizar_clientes(const char *path_cli, const char *path_mov, int (*trozar
     fclose(pf_mov);
     fclose(pf_cli);
     return TODO_OK;
-}
-
-void aplicar_movimiento(t_cliente *cli, const t_movimiento *mov)
-{
-    if(mov->tipo == TIPO_FACTURA)
-        cli->saldo += mov->importe;
-    else
-        cli->saldo -= mov->importe;
 }
 
 /*==============================================================================
@@ -637,7 +631,10 @@ int actualizar_con_huerfanos(const char *path_cli, const char *path_mov, const c
         }
         else if(cmp == 0)                             /* de este cliente */
         {
-            aplicar_movimiento(&cli, &mov);
+            if(mov.tipo == TIPO_FACTURA)
+                cli.saldo += mov.importe;
+            else
+                cli.saldo -= mov.importe;
             modificado = 1;
             hay_mov = leer_movimiento(pf_mov, &mov, trozar_movimiento);
         }
